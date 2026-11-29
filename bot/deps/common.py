@@ -55,39 +55,6 @@ def denormalized_tags(tag: str, *prefixes: str) -> list[str]:
     return tags + [f'{prefix}{t}' for t in tags for prefix in prefixes]
 
 
-def make_commit_message(
-    all_updates: DependenciesUpdateResultType,
-    *,
-    prefix: str | None = None,
-    addendum: str | None = None,
-    serialized_data: str | None = None,
-) -> str:
-    addendum = f'\n\n{addendum}\n' if addendum else '\n'
-    serialized_data = f'\n---\n\n{serialized_data}\n' if serialized_data else ''
-
-    if len(all_updates) > 1:
-        return ''.join((
-            make_commit_title(all_updates, prefix=prefix),
-            '\n\n',
-            make_commit_body(all_updates),
-            addendum,
-            serialized_data,
-        ))
-    else:
-        package, (old, new) = next(iter(all_updates.items()))
-
-        return ''.join((
-            make_commit_line(package, old, new, prefix=prefix or ''),
-            addendum,
-            serialized_data,
-        ))
-
-
-def make_commit_title(all_updates: DependenciesUpdateResultType, *, prefix: str | None = None) -> str:
-    count = len(all_updates)
-    return f'{prefix or ""}Update {count} dependenc{"ies" if count > 1 else "y"}'
-
-
 def make_commit_body(all_updates: DependenciesUpdateResultType) -> str:
     return '\n'.join(sorted(make_commit_line(package, old, new) for package, (old, new) in all_updates.items()))
 

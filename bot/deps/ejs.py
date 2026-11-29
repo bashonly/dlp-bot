@@ -54,65 +54,6 @@ def get_package_lock_packages(package_lock: dict[str, typing.Any]) -> dict[str, 
     }
 
 
-def make_ejs_commit_message(
-    all_updates: DependenciesUpdateResultType,
-    updates: DependenciesUpdateResultType,
-    dev_updates: DependenciesUpdateResultType,
-    *,
-    prefix: str | None = None,
-    addendum: str | None = None,
-    serialized_data: str | None = None,
-) -> str:
-    addendum = f'\n\n{addendum}\n' if addendum else '\n'
-    serialized_data = f'\n---\n\n{serialized_data}\n' if serialized_data else ''
-
-    if len(all_updates) > 1:
-        if not updates or not dev_updates:
-            commit_body = make_commit_body(all_updates)
-        else:
-            commit_body = '\n\n'.join((
-                make_commit_body(updates),
-                make_commit_body(dev_updates),
-            ))
-
-        return ''.join((
-            make_ejs_commit_title(updates, dev_updates, prefix=prefix),
-            '\n\n',
-            commit_body,
-            addendum,
-            serialized_data,
-        ))
-    else:
-        package, (old, new) = next(iter(all_updates.items()))
-
-        return ''.join((
-            make_commit_line(package, old, new, prefix=prefix or ''),
-            addendum,
-            serialized_data,
-        ))
-
-
-def make_ejs_commit_title(
-    updates: DependenciesUpdateResultType,
-    dev_updates: DependenciesUpdateResultType,
-    *,
-    prefix: str | None = None,
-) -> str:
-    deps_count = len(updates)
-    deps_str = f'{deps_count} dependenc{"ies" if deps_count > 1 else "y"}'
-
-    dev_deps_count = len(dev_updates)
-    dev_deps_str = f'{dev_deps_count} development dependenc{"ies" if dev_deps_count > 1 else "y"}'
-
-    return ''.join((
-        prefix or '',
-        'Update ',
-        deps_str if deps_count else '',
-        ' & ' if deps_count and dev_deps_count else '',
-        dev_deps_str if dev_deps_count else '',
-    ))
-
-
 class PNPMError(BotError):
     pass
 
@@ -274,6 +215,67 @@ class EJSDependenciesUpdater(DependenciesUpdater):
 
         if not self._explicit_cooldown and (exclude_newer := self.load_deno_config().get('minimumDependencyAge')):
             self._exclude_newer = parse_datetime_from_cooldown(exclude_newer)
+
+    @classmethod
+    def make_commit_message(
+        cls,
+        /,
+        all_updates: DependenciesUpdateResultType,
+        updates: DependenciesUpdateResultType,
+        dev_updates: DependenciesUpdateResultType,
+        *,
+        prefix: str | None = None,
+        addendum: str | None = None,
+        serialized_data: str | None = None,
+    ) -> str:
+        addendum = f'\n\n{addendum}\n' if addendum else '\n'
+        serialized_data = f'\n---\n\n{serialized_data}\n' if serialized_data else ''
+
+        if len(all_updates) > 1:
+            if not updates or not dev_updates:
+                commit_body = make_commit_body(all_updates)
+            else:
+                commit_body = '\n\n'.join((
+                    make_commit_body(updates),
+                    make_commit_body(dev_updates),
+                ))
+
+            return ''.join((
+                cls.make_commit_title(updates, dev_updates, prefix=prefix),
+                '\n\n',
+                commit_body,
+                addendum,
+                serialized_data,
+            ))
+
+        package, (old, new) = next(iter(all_updates.items()))
+
+        return ''.join((
+            make_commit_line(package, old, new, prefix=prefix or ''),
+            addendum,
+            serialized_data,
+        ))
+
+    @staticmethod
+    def make_commit_title(
+        updates: DependenciesUpdateResultType,
+        dev_updates: DependenciesUpdateResultType,
+        *,
+        prefix: str | None = None,
+    ) -> str:
+        deps_count = len(updates)
+        deps_str = f'{deps_count} dependenc{"ies" if deps_count > 1 else "y"}'
+
+        dev_deps_count = len(dev_updates)
+        dev_deps_str = f'{dev_deps_count} development dependenc{"ies" if dev_deps_count > 1 else "y"}'
+
+        return ''.join((
+            prefix or '',
+            'Update ',
+            deps_str if deps_count else '',
+            ' & ' if deps_count and dev_deps_count else '',
+            dev_deps_str if dev_deps_count else '',
+        ))
 
     def update(
         self,
@@ -533,7 +535,7 @@ class EJSDependenciesUpdater(DependenciesUpdater):
             else:
                 reconciled_dev_updates[package_name] = diff_tuple
 
-        merge_commit_message = make_ejs_commit_message(
+        merge_commit_message = self.make_commit_message(
             all_reconciled_updates,
             reconciled_updates,
             reconciled_dev_updates,
@@ -547,7 +549,7 @@ class EJSDependenciesUpdater(DependenciesUpdater):
                 reconciled_dev_updates,
                 merge_commit_message,
             ),
-            make_ejs_commit_message(
+            self.make_commit_message(
                 all_updates,
                 updates,
                 dev_updates,
