@@ -21,6 +21,10 @@ from bot.deps.common import (
     make_commit_line,
     package_diff_dict,
 )
+from bot.deps.python import (
+    PythonDependenciesUpdater,
+    get_groups,
+)
 from bot.git import Commit
 from bot.github import (
     GITHUB_URL_RE,
@@ -559,3 +563,36 @@ class EJSDependenciesUpdater(DependenciesUpdater):
             ),
             merge_commit_message,
         )
+
+
+class EJSPythonDependenciesUpdater(PythonDependenciesUpdater):
+    def __init__(self, /, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._requirements_path = self.project_path / 'requirements'
+
+    @staticmethod
+    def make_commit_title(all_updates: DependenciesUpdateResultType, *, prefix: str | None = None) -> str:
+        count = len(all_updates)
+        return f'{prefix or ""}Update {count} Python dependenc{"ies" if count > 1 else "y"}'
+
+    def _post_upgrade(
+        self,
+        _,
+        /,
+        *,
+        updated_paths: set[pathlib.Path],
+        all_updates: DependenciesUpdateResultType,
+        env: dict[str, str] | None,
+        upgrade_arg: str,
+        upgrade_only: str | None,
+        verify: bool,
+    ):
+        pyproject_toml = self.load_pyproject_toml()
+
+        for group in get_groups(pyproject_toml, resolve=False):
+            requirements_txt_path = self._requirements_path / f'{group}.txt'
+            self.uv_export(
+                groups=[group],
+                output_file=requirements_txt_path,
+            )
+            updated_paths.add(requirements_txt_path)

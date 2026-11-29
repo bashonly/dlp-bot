@@ -14,6 +14,7 @@ import bot.command.update.actions
 import bot.command.update.astring
 import bot.command.update.dependencies
 import bot.command.update.ejs
+import bot.command.update.ejs_python
 import bot.command.update.meriyah
 import bot.command.update.protobug
 import bot.command.update.user_agent
@@ -125,6 +126,7 @@ def _main():
     _add_final_subcmd(bot.command.update.actions, nested_map, nested_subparsers, aliases=['workflows'])
     _add_final_subcmd(bot.command.update.dependencies, nested_map, nested_subparsers, aliases=['deps'])
     _add_final_subcmd(bot.command.update.ejs, nested_map, nested_subparsers)
+    _add_final_subcmd(bot.command.update.ejs_python, nested_map, nested_subparsers)
     _add_final_subcmd(bot.command.update.protobug, nested_map, nested_subparsers)
     _add_final_subcmd(bot.command.update.astring, nested_map, nested_subparsers)
     _add_final_subcmd(bot.command.update.meriyah, nested_map, nested_subparsers)

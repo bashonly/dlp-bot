@@ -1,0 +1,126 @@
+name: Update Python dependencies for ejs
+on:
+  schedule:
+    - cron: '17 17 * * 2,4,6'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: update-ejs-python
+  cancel-in-progress: false
+
+jobs:
+  output_variables:
+    name: Output variables
+    if: github.event_name != 'schedule' || vars.UPDATE_DEPENDENCIES_CRON
+    runs-on: ubuntu-latest
+    outputs:
+      default_head_branch: ${{ steps.variables.outputs.default_head_branch }}
+      default_head_owner: ${{ steps.variables.outputs.default_head_owner }}
+      matrix: ${{ steps.variables.outputs.matrix }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+          check-latest: true
+
+      - name: Output variables
+        id: variables
+        run: python -m bot tools variables ejs-python
+
+  update_dependencies:
+    name: Update Python dependencies (${{ matrix.repo }})
+    needs: [output_variables]
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.output_variables.outputs.matrix) }}
+    env:
+      HEAD_BRANCH: ${{ vars.UPDATE_DEPENDENCIES_BRANCH || needs.output_variables.outputs.default_head_branch }}
+      HEAD_OWNER: ${{ vars.HEAD_OWNER || needs.output_variables.outputs.default_head_owner }}
+
+    steps:
+      - name: Checkout bot repo (${{ github.repository }})
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: service-bot
+          persist-credentials: false
+
+      - name: Checkout working repo (${{ format('{0}/{1}', env.HEAD_OWNER, matrix.repo) }})
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ format('{0}/{1}', env.HEAD_OWNER, matrix.repo) }}
+          path: ${{ matrix.repo }}
+          fetch-depth: 0
+          persist-credentials: true  # Needed to git-push
+          token: ${{ secrets.BOT_TOKEN }}
+
+      - name: Configure git user
+        env:
+          GIT_USER_NAME: ${{ vars.GIT_USER_NAME || 'dlp-bot' }}
+          GIT_USER_EMAIL: ${{ vars.GIT_USER_EMAIL || 'bot@yt-dlp.org' }}
+        run: |
+          git config --global user.name "${GIT_USER_NAME}"
+          git config --global user.email "${GIT_USER_EMAIL}"
+
+      - name: Configure SSH signing key
+        if: ${{ vars.SSH_SIGNING_KEY_ID }}
+        env:
+          SSH_AUTH_SOCK: /tmp/ssh-auth-sock-${{ github.run_id }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_SIGNING_KEY_ID: ${{ vars.SSH_SIGNING_KEY_ID }}
+        run: |
+          ssh-agent -a "${SSH_AUTH_SOCK}"
+          printf -- '%s\n' "${SSH_PRIVATE_KEY}" | ssh-add -
+          git config --global user.signingkey "${SSH_SIGNING_KEY_ID}"
+          git config --global gpg.format ssh
+          git config --global commit.gpgsign true
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+          check-latest: true
+
+      - name: Install Python requirements
+        run: |
+          python -m pip install -U --require-hashes -r "service-bot/requirements/pip.txt"
+          python -m pip install -U --require-hashes -r "service-bot/requirements/update.txt"
+          python -m pip install -U --require-hashes -r "service-bot/requirements/update-dependencies.txt"
+
+      - name: Run bot update ejs-python
+        env:
+          GH_TOKEN: ${{ secrets.BOT_TOKEN }}
+          SSH_AUTH_SOCK: /tmp/ssh-auth-sock-${{ github.run_id }}
+          WORKING_REPO: ${{ matrix.repo }}
+          REBASE_PR: ${{ (vars.UPDATE_DEPENDENCIES_REBASE && '1') || '0' }}
+          OVERWRITE_PR: ${{ (vars.UPDATE_DEPENDENCIES_OVERWRITE && '1') || '0' }}
+          UPDATE_PR_COMMAND_PREFIX: ${{ vars.UPDATE_PR_COMMAND_PREFIX || '@dlp-bot' }}
+          UPDATE_PR_COMMAND_ALLOWLIST: ${{ vars.UPDATE_PR_COMMAND_ALLOWLIST || '@yt-dlp/core' }}
+        run: |
+          cd service-bot
+          optional_args=()
+          if (( REBASE_PR )); then
+            optional_args+=(--rebase-pr)
+          fi
+          if (( OVERWRITE_PR )); then
+            optional_args+=(--overwrite-pr)
+          fi
+          python -m bot update ejs-python \
+            --pr \
+            --verbose \
+            --git-protocol https \
+            --head "${HEAD_OWNER}:${HEAD_BRANCH}" \
+            --pr-command-prefix "${UPDATE_PR_COMMAND_PREFIX}" \
+            --pr-command-allowlist "${UPDATE_PR_COMMAND_ALLOWLIST}" \
+            "${optional_args[@]}" \
+            -- \
+            ../"${WORKING_REPO}"
