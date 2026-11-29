@@ -70,6 +70,7 @@ PROJECTS: dict[str, type[Project]] = {
     'dlp-bot': PythonProject,
     'ejs': EJSProject,
     'ejs[python]': PythonProject,
+    'protobug': PythonProject,
     'Pyinstaller-Builds': PythonProject,
     'yt-dlp': PythonProject,
 }
@@ -78,6 +79,7 @@ UPDATERS: dict[str, type[DependenciesUpdater]] = {
     'dlp-bot': DLPBotDependenciesUpdater,
     'ejs': EJSDependenciesUpdater,
     'ejs[python]': EJSPythonDependenciesUpdater,
+    'protobug': DLPBotDependenciesUpdater,
     'Pyinstaller-Builds': DLPBotDependenciesUpdater,
     'yt-dlp': YTDLPDependenciesUpdater,
 }

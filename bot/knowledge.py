@@ -51,7 +51,7 @@ SERVICED_REPOS: dict[str, dict[str, typing.Any]] = {
         'default_branch': 'main',
         'commit_prefix': None,
         'commit_addendum': None,
-        'services': ['actions'],
+        'services': ['actions', 'dependencies'],
     },
     'Pyinstaller-Builds': {
         'forge': 'github',
