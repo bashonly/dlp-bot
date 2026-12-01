@@ -153,6 +153,11 @@ PYTHON_PACKAGES: dict[str, dict[str, str]] = {
         'repo': 'pyinstaller',
         'changelog_name': 'CHANGES.html',
         'changelog_url': 'https://pyinstaller.org/en/stable/CHANGES.html',
+        # PyInstaller>=6.22.1 causes significant problems with yt-dlp_x86.exe
+        # and we'll soon no longer be able to build our own PYI bootloaders for win32,
+        # so pin to to this wheel until we drop support for that platform entirely
+        'browser_download_url': 'https://github.com/yt-dlp/Pyinstaller-Builds/releases/download/2026.08.19.215425/pyinstaller-6.22.0-py3-none-win32.whl',
+        'digest': 'sha256:c339eb81fb6158815b7d3c9d81dc6aaad1de974b81ddd91ecfced045f8b27f5e',
     },
     'pyinstaller[win_arm64]': {
         'owner': 'pyinstaller',

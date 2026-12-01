@@ -19,6 +19,9 @@ from bot.deps.python import (
     get_groups,
     parse_dependency,
 )
+from bot.knowledge import (
+    PYTHON_PACKAGES,
+)
 from bot.utils import (
     SuccessMessage,
     VerificationError,
@@ -227,7 +230,14 @@ class YTDLPDependenciesUpdater(PythonDependenciesUpdater):
         if not upgrade_only:
             info = self.gh.get_latest_release('yt-dlp', 'Pyinstaller-Builds')
             for target_suffix, asset_tag in PYINSTALLER_BUILDS_TARGETS.items():
-                asset_info = next(asset for asset in info['assets'] if asset_tag in asset['name'])
+                # PyInstaller>=6.22.1 causes significant problems with win32 (yt-dlp_x86.exe)
+                # and we'll soon no longer be able to build our own PYI bootloaders for win32,
+                # so pin to to this wheel until we drop support for that platform entirely
+                workaround_info = PYTHON_PACKAGES.get(f'pyinstaller[{asset_tag}]') or {}
+                if 'browser_download_url' in workaround_info and 'digest' in workaround_info:
+                    asset_info = workaround_info
+                else:
+                    asset_info = next(asset for asset in info['assets'] if asset_tag in asset['name'])
 
                 requirements_path = self._requirements_path / REQS_OUTPUT_TMPL.format(target_suffix)
                 if requirements_path.is_file():
