@@ -631,9 +631,7 @@ class PythonDependenciesUpdater(DependenciesUpdater):
         return '\n'.join((
             f'{BOT_BEGIN_HTML_TAG}\n',
             *self._generate_report(all_updates),
-            '\n```',
-            merge_commit_message,
-            '```\n',
+            *(f'\n```\n{segment}\n```\n' for segment in filter(str.strip, merge_commit_message.partition('\n\n'))),
             f'{BOT_END_HTML_TAG}\n',
         ))
 

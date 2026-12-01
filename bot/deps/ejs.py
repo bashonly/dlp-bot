@@ -498,9 +498,7 @@ class EJSDependenciesUpdater(DependenciesUpdater):
             *self._generate_report(dependencies, npm_api, header='Dependencies'),
             '',
             *self._generate_report(dev_dependencies, npm_api, header=' Development dependencies'),
-            '\n```',
-            merge_commit_message,
-            '```\n',
+            *(f'\n```\n{segment}\n```\n' for segment in filter(str.strip, merge_commit_message.partition('\n\n'))),
             f'{BOT_END_HTML_TAG}\n',
         ))
 

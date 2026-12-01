@@ -169,15 +169,20 @@ def _make_ua_pull_request_body_and_commit_message(
     include_serialized_data: bool = True,
 ) -> tuple[str, str]:
     body = f'Bump version range {"-".join(map(str, old_range))} => {"-".join(map(str, new_range))}'
-
+    commit_title = f'[utils] `random_user_agent`: {body}'
+    author_line = f'Authored by: {author}'
     serialized_data_lines = [
         '---',
         yaml.safe_dump({UPDATE_NAME: {'old': old_range, 'new': new_range}}, sort_keys=False),
     ]
 
-    return f'{body}\n', '\n\n'.join((
-        f'[utils] `random_user_agent`: {body}',
-        f'Authored by: {author}',
+    return '\n'.join((
+        body,
+        f'\n```\n{commit_title}\n```',
+        f'\n```\n{author_line}\n```\n',
+    )), '\n\n'.join((
+        commit_title,
+        author_line,
         *(serialized_data_lines if include_serialized_data else []),
     ))
 

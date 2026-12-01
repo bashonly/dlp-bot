@@ -659,9 +659,7 @@ class ActionsUpdater:
             *generate_actions_report(all_updates),
             '',
             *generate_workflows_report(workflows),
-            '\n```',
-            commit_message,
-            '```\n',
+            *(f'\n```\n{segment}\n```\n' for segment in filter(str.strip, commit_message.partition('\n\n'))),
             f'{BOT_END_HTML_TAG}\n',
         ))
 
