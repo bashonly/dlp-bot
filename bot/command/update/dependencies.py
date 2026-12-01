@@ -30,6 +30,7 @@ from bot.deps.dlp_bot import DLPBotDependenciesUpdater
 from bot.deps.ejs import (
     EJSDependenciesUpdater,
     EJSProject,
+    EJSPythonDependenciesUpdater,
 )
 from bot.deps.python import PythonProject
 from bot.deps.yt_dlp import YTDLPDependenciesUpdater
@@ -68,6 +69,7 @@ SUPPORTED_REPOS = [k for k, v in SERVICED_REPOS.items() if UPDATE_NAME in v['ser
 PROJECTS: dict[str, type[Project]] = {
     'dlp-bot': PythonProject,
     'ejs': EJSProject,
+    'ejs[python]': PythonProject,
     'Pyinstaller-Builds': PythonProject,
     'yt-dlp': PythonProject,
 }
@@ -75,6 +77,7 @@ PROJECTS: dict[str, type[Project]] = {
 UPDATERS: dict[str, type[DependenciesUpdater]] = {
     'dlp-bot': DLPBotDependenciesUpdater,
     'ejs': EJSDependenciesUpdater,
+    'ejs[python]': EJSPythonDependenciesUpdater,
     'Pyinstaller-Builds': DLPBotDependenciesUpdater,
     'yt-dlp': YTDLPDependenciesUpdater,
 }
@@ -92,7 +95,9 @@ def configure_parser(
     default_head_label: str | None = None,
 ):
     if force_repository:
-        assert force_repository in SUPPORTED_REPOS, f'{force_repository!r} is not a supported repo'
+        # Allow multiple updaters per repo, e.g. ejs[python]
+        real_repo = force_repository.partition('[')[0]
+        assert real_repo in SUPPORTED_REPOS, f'{real_repo!r} is not a supported repo'
         # Only reached when another command uses this function w/ a truthy force_repository kwarg.
         # Add a hidden option such that args.repository can only be the forced_repository value
         parser.add_argument(
@@ -161,11 +166,11 @@ def _real_run(args: argparse.Namespace):
         args,
         make_absolute_branch(
             args.base_label or ':'.join((repo_info['owner'], repo_info['default_branch'])),
-            args.repository,
+            repo_info['repo'],
         ),
         make_absolute_branch(
             args.head_label or DEFAULT_HEAD.label,
-            args.repository,
+            repo_info['repo'],
         ),
     )
 

@@ -34,7 +34,10 @@ def configure_parser(parser: argparse.ArgumentParser):
         'repository',
         metavar='REPOSITORY',
         choices=list(SERVICED_REPOS),
-        help=f'name of the (upstream) repository. one of: {", ".join(SERVICED_REPOS)}',
+        help=(
+            'name of the (upstream) repository. one of: '
+            f'{", ".join(k for k, v in SERVICED_REPOS.items() if not v.get("duplicate"))}'
+        ),
     )
     # Add common option groups
     configure_remote_target_options(parser)

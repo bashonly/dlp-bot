@@ -123,12 +123,12 @@ tools subcommands:
 $ python -m bot tools variables --help
 
 usage: bot tools variables [-h]
-                           {actions,astring,dependencies,ejs,meriyah,protobug,user-agent}
+                           {actions,astring,dependencies,ejs,ejs-python,meriyah,protobug,user-agent}
 
 Output variables needed for GitHub Actions workflows.
 
 positional arguments:
-  {actions,astring,dependencies,ejs,meriyah,protobug,user-agent}
+  {actions,astring,dependencies,ejs,ejs-python,meriyah,protobug,user-agent}
                         the service for which to output variables
 
 options:
@@ -154,6 +154,7 @@ update subcommands:
     dependencies (deps)
                         Update dependencies for a project.
     ejs                 Update the ejs version used in yt-dlp.
+    ejs-python          Update the Python build dependencies used in ejs.
     protobug            Update the protobug version used in yt-dlp.
     astring             Update the astring version used in ejs.
     meriyah             Update the meriyah version used in ejs.
@@ -190,7 +191,7 @@ environment has `git` available and the `actions` extra installed.
 
 positional arguments:
   REPOSITORY            name of the (upstream) repository. one of: yt-dlp,
-                        ejs, protobug, Pyinstaller-Builds
+                        ejs, protobug, Pyinstaller-Builds, dlp-bot
   DIRECTORY             local path to the root of the git working tree. if not
                         provided and --clone is not used, it will default to
                         the CWD ("."). if not provided and --clone is used, it
@@ -477,7 +478,7 @@ necessary package manager installed (e.g. `uv`).
 
 positional arguments:
   REPOSITORY            name of the (upstream) repository. one of: yt-dlp,
-                        ejs, Pyinstaller-Builds
+                        ejs, Pyinstaller-Builds, dlp-bot
   DIRECTORY             local path to the root of the git working tree. if not
                         provided and --clone is not used, it will default to
                         the CWD ("."). if not provided and --clone is used, it

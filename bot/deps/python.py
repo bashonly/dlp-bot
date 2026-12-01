@@ -19,7 +19,8 @@ from bot.deps.common import (
     DependenciesUpdateResultType,
     Project,
     denormalized_tags,
-    make_commit_message,
+    make_commit_body,
+    make_commit_line,
     package_diff_dict,
 )
 from bot.git import Commit
@@ -378,6 +379,41 @@ class PythonDependenciesUpdater(DependenciesUpdater):
         ):
             self._exclude_newer = parse_datetime_from_cooldown(exclude_newer)
 
+    @classmethod
+    def make_commit_message(
+        cls,
+        /,
+        all_updates: DependenciesUpdateResultType,
+        *,
+        prefix: str | None = None,
+        addendum: str | None = None,
+        serialized_data: str | None = None,
+    ) -> str:
+        addendum = f'\n\n{addendum}\n' if addendum else '\n'
+        serialized_data = f'\n---\n\n{serialized_data}\n' if serialized_data else ''
+
+        if len(all_updates) > 1:
+            return ''.join((
+                cls.make_commit_title(all_updates, prefix=prefix),
+                '\n\n',
+                make_commit_body(all_updates),
+                addendum,
+                serialized_data,
+            ))
+
+        package, (old, new) = next(iter(all_updates.items()))
+
+        return ''.join((
+            make_commit_line(package, old, new, prefix=prefix or ''),
+            addendum,
+            serialized_data,
+        ))
+
+    @staticmethod
+    def make_commit_title(all_updates: DependenciesUpdateResultType, *, prefix: str | None = None) -> str:
+        count = len(all_updates)
+        return f'{prefix or ""}Update {count} dependenc{"ies" if count > 1 else "y"}'
+
     def replace_pyproject_toml_table_and_write(
         self,
         /,
@@ -617,7 +653,7 @@ class PythonDependenciesUpdater(DependenciesUpdater):
             self.get_previous_updates(existing_commits),
             all_updates,
         )
-        merge_commit_message = make_commit_message(
+        merge_commit_message = self.make_commit_message(
             reconciled_updates,
             prefix=commit_prefix,
             addendum=commit_addendum,
@@ -625,7 +661,7 @@ class PythonDependenciesUpdater(DependenciesUpdater):
 
         return (
             self._make_pull_request_description(reconciled_updates, merge_commit_message),
-            make_commit_message(
+            self.make_commit_message(
                 all_updates,
                 prefix=commit_prefix,
                 addendum=commit_addendum,
