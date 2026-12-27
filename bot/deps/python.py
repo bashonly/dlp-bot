@@ -26,7 +26,7 @@ from bot.deps.common import (
 from bot.git import Commit
 from bot.github import (
     GITHUB_URL_RE,
-    GitHubAPICaller,
+    GitHubAPIClient,
 )
 from bot.knowledge import (
     BOT_BEGIN_HTML_TAG,
@@ -34,7 +34,7 @@ from bot.knowledge import (
     PYTHON_PACKAGES,
 )
 from bot.utils import (
-    BaseAPICaller,
+    BaseAPIClient,
     BotError,
     parse_datetime_from_cooldown,
     rfc3339_zulu,
@@ -57,7 +57,7 @@ class UVError(BotError):
     pass
 
 
-class PyPIAPICaller(BaseAPICaller):
+class PyPIAPIClient(BaseAPIClient):
     _API_BASE_URL = 'https://pypi.org/'
     _NOTE_PREFIX = 'pypi'
 
@@ -70,7 +70,7 @@ class PyPIAPICaller(BaseAPICaller):
         )
 
     def get_project(self, /, project: str):
-        return self._fetch_json(f'/pypi/{project}/json', headers=self.headers)
+        return self.call(f'/pypi/{project}/json')
 
 
 @dataclasses.dataclass(frozen=True)
@@ -355,7 +355,7 @@ class PythonDependenciesUpdater(DependenciesUpdater):
         /,
         project: PythonProject,
         *,
-        gh: GitHubAPICaller,
+        gh: GitHubAPIClient,
         **kwargs,
     ):
         super().__init__(project, **kwargs)
@@ -539,7 +539,7 @@ class PythonDependenciesUpdater(DependenciesUpdater):
         /,
         all_updates: DependenciesUpdateResultType,
     ) -> collections.abc.Iterator[str]:
-        pypi = PyPIAPICaller(verbose=self.gh.verbose)
+        pypi = PyPIAPIClient(verbose=self.gh.verbose)
 
         yield 'package | old | new | diff | changelog'
         yield '--------|-----|-----|------|----------'

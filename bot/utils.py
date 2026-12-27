@@ -3,10 +3,12 @@ from __future__ import annotations
 import collections.abc
 import contextlib
 import datetime as dt
+import itertools
 import json
 import re
 import string
 import sys
+import types
 import typing
 import urllib.error
 import urllib.parse
@@ -52,7 +54,7 @@ def filter_dict(
     return {k: v for k, v in dct.items() if cndn(k, v)}
 
 
-class BaseAPICaller:
+class BaseAPIClient:
     def __init__(
         self,
         /,
@@ -128,6 +130,93 @@ class BaseAPICaller:
                     )
                     continue
                 raise self._exc(f'[{type(error).__name__}] {error}')
+
+    def call(
+        self,
+        /,
+        path: str,
+        *,
+        query: dict[str, str | None] | None = None,
+        body: dict[str, str | bool | int | float] | None = None,
+        headers: dict[str, str] | None = None,
+        method: str | None = None,
+        status_check: list[int] | None = None,
+    ):
+        return self._fetch_json(
+            path,
+            query=query,
+            data=json.dumps(body, separators=(',', ':')).encode() if body else None,
+            headers=filter_dict({
+                **self.headers,
+                'Content-Type': 'application/json' if body else None,
+                **(headers or {}),
+            }),
+            method=method,
+            status_check=status_check,
+        )
+
+    def paginator(
+        self,
+        /,
+        func: types.MethodType,
+        *args: str,
+        searches: list[dict[str, str | bool | int | float | list]] | None = None,
+        **kwargs: str | bool | None,
+    ) -> collections.abc.Iterator[dict[str, typing.Any]]:
+        """Yield pages from any subclass' list_* method
+
+        `searches` is a list of dicts with key/value pairs to filter the results by.
+        The generator will yield matches until all searches are found or result pages are exhausted.
+        If a `searches` dict value is a list, it works like a logical OR for its contained values.
+        """
+        func_name = func.__name__
+        assert func_name.startswith('list_'), f'{func_name} does not return a list'
+        assert hasattr(func, '__self__'), f'{func_name} is not an instance method'
+        assert isinstance(func.__self__, BaseAPIClient), f'cannot use {func_name} with paginator'
+
+        if searches:
+            requirements = searches.copy()
+        else:
+            requirements = []
+
+        def filter_func(
+            filter_pairs: dict[str, str | bool | int | float | list],
+        ) -> collections.abc.Callable[[dict[str, typing.Any]], bool]:
+            def inner_func(
+                input_dict: dict[str, typing.Any],
+            ) -> bool:
+                if all(
+                    input_dict.get(k) in v if isinstance(v, list) else input_dict.get(k) == v
+                    for k, v in filter_pairs.items()
+                ):
+                    if filter_pairs in requirements:
+                        requirements.remove(filter_pairs)
+                    return True
+                return False
+
+            return inner_func
+
+        for page in itertools.count(1):
+            kwargs['page'] = str(page)
+            results = func(*args, **kwargs)
+            if not results:
+                return
+
+            if searches:
+                for search in searches:
+                    yield from filter(filter_func(search), results)
+                if not requirements:
+                    return
+            else:
+                yield from results
+
+    def paginated_results(
+        self,
+        /,
+        *args,
+        **kwargs,
+    ) -> list[dict[str, typing.Any]]:
+        return list(self.paginator(*args, **kwargs))
 
 
 def remove_around(data: str, before: str, after: str) -> str:

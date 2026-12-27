@@ -36,7 +36,7 @@ from bot.knowledge import (
     SERVICED_REPOS,
 )
 from bot.utils import (
-    BaseAPICaller,
+    BaseAPIClient,
     BotError,
     SuccessMessage,
     VerificationError,
@@ -84,7 +84,7 @@ def configure_parser(parser: argparse.ArgumentParser):
     configure_logging_options(parser)
 
 
-class _GoogleVersionHistoryAPICaller(BaseAPICaller):
+class _GoogleVersionHistoryAPIClient(BaseAPIClient):
     _API_BASE_URL = 'https://versionhistory.googleapis.com/'
     _NOTE_PREFIX = 'googleapis'
 
@@ -96,10 +96,9 @@ class _GoogleVersionHistoryAPICaller(BaseAPICaller):
         )
 
     def get_latest_win_chrome_stable_release(self, /):
-        return self._fetch_json(
+        return self.call(
             '/v1/chrome/platforms/win/channels/stable/versions/all/releases',
             query={'filter': 'endtime=none,fraction>=0.5', 'order_by': 'version desc'},
-            headers=self.headers,
         )
 
 
@@ -118,7 +117,7 @@ def _get_old_user_agent_range(range_line: str) -> tuple[int, int]:
 
 
 def _get_new_user_agent_range(*, verbose: bool = False) -> tuple[int, int]:
-    api = _GoogleVersionHistoryAPICaller(verbose=verbose)
+    api = _GoogleVersionHistoryAPIClient(verbose=verbose)
     info = api.get_latest_win_chrome_stable_release()
     new_ceiling = int(info['releases'][0]['version'].partition('.')[0])
     return new_ceiling - FLOOR_DIFF, new_ceiling

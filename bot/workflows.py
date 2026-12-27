@@ -15,9 +15,9 @@ from bot.git import (
     Git,
 )
 from bot.github import (
-    GitHubAPICaller,
+    GitHubAPIClient,
     GitHubPullRequest,
-    GitHubWebFetcher,
+    GitHubWebClient,
 )
 from bot.knowledge import (
     ACTIONS,
@@ -304,8 +304,8 @@ class ActionsUpdater:
         self,
         /,
         git: Git,
-        api: GitHubAPICaller,
-        web: GitHubWebFetcher,
+        api: GitHubAPIClient,
+        web: GitHubWebClient,
         repo_owner: str,
         repo_name: str,
         *,
@@ -335,7 +335,7 @@ class ActionsUpdater:
         return cls(
             git=git,
             api=pr.api,
-            web=GitHubWebFetcher.from_api_instance(pr.api),
+            web=GitHubWebClient.from_api_instance(pr.api),
             repo_owner=pr.base.owner,
             repo_name=pr.base.repo,
             **kwargs,
@@ -355,8 +355,8 @@ class ActionsUpdater:
     ) -> ActionsUpdater:
         return cls(
             git=Git(local_path, verbose=verbose),
-            api=GitHubAPICaller(github_token=github_token, verbose=verbose),
-            web=GitHubWebFetcher(verbose=verbose),
+            api=GitHubAPIClient(github_token=github_token, verbose=verbose),
+            web=GitHubWebClient(verbose=verbose),
             repo_owner=repo_owner,
             repo_name=repo_name,
             **kwargs,

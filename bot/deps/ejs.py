@@ -28,7 +28,7 @@ from bot.deps.python import (
 from bot.git import Commit
 from bot.github import (
     GITHUB_URL_RE,
-    GitHubAPICaller,
+    GitHubAPIClient,
 )
 from bot.knowledge import (
     BOT_BEGIN_HTML_TAG,
@@ -36,7 +36,7 @@ from bot.knowledge import (
     NPM_PACKAGES,
 )
 from bot.utils import (
-    BaseAPICaller,
+    BaseAPIClient,
     BotError,
     parse_datetime_from_cooldown,
     rfc3339_zulu,
@@ -78,7 +78,7 @@ class NPMAPIError(BotError):
     pass
 
 
-class NPMAPICaller(BaseAPICaller):
+class NPMAPIClient(BaseAPIClient):
     _API_BASE_URL = 'https://registry.npmjs.org/'
     _NOTE_PREFIX = 'npmjs'
 
@@ -91,7 +91,7 @@ class NPMAPICaller(BaseAPICaller):
         )
 
     def get_package_metadata(self, /, package: str):
-        return self._fetch_json(f'/{package}', headers=self.headers)
+        return self.call(f'/{package}')
 
 
 class EJSProject(Project):
@@ -194,7 +194,7 @@ class EJSDependenciesUpdater(DependenciesUpdater):
         /,
         project: EJSProject,
         *,
-        gh: GitHubAPICaller,
+        gh: GitHubAPIClient,
         **kwargs,
     ):
         super().__init__(project, **kwargs)
@@ -378,7 +378,7 @@ class EJSDependenciesUpdater(DependenciesUpdater):
         self,
         /,
         updates: DependenciesUpdateResultType,
-        npm_api: NPMAPICaller,
+        npm_api: NPMAPIClient,
         *,
         header: str | None = None,
     ) -> collections.abc.Iterator[str]:
@@ -491,7 +491,7 @@ class EJSDependenciesUpdater(DependenciesUpdater):
         dev_dependencies: DependenciesUpdateResultType,
         merge_commit_message: str,
     ) -> str:
-        npm_api = NPMAPICaller(verbose=self.gh.verbose)
+        npm_api = NPMAPIClient(verbose=self.gh.verbose)
 
         return '\n'.join((
             f'{BOT_BEGIN_HTML_TAG}\n',

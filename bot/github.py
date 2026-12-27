@@ -3,18 +3,15 @@ from __future__ import annotations
 import collections.abc
 import dataclasses
 import datetime as dt
-import itertools
-import json
 import os
 import pathlib
 import re
 import sys
 import time
-import types
 import typing
 
 from bot.utils import (
-    BaseAPICaller,
+    BaseAPIClient,
     BotError,
     filter_dict,
 )
@@ -92,7 +89,7 @@ def make_absolute_branch(label: str, repo: str | None = None) -> AbsoluteBranch:
     return AbsoluteBranch(owner=owner, repo=repo, branch=branch)
 
 
-class GitHubAPICaller(BaseAPICaller):
+class GitHubAPIClient(BaseAPIClient):
     _API_BASE_URL = 'https://api.github.com/'
     _NOTE_PREFIX = 'api'
 
@@ -125,93 +122,6 @@ class GitHubAPICaller(BaseAPICaller):
             'Authorization': f'Bearer {self._github_token}' if self._github_token else None,
             'X-GitHub-Api-Version': '2026-03-10',
         })
-
-    def call(
-        self,
-        /,
-        path: str,
-        *,
-        query: dict[str, str | None] | None = None,
-        body: dict[str, str | bool | int | float] | None = None,
-        headers: dict[str, str] | None = None,
-        method: str | None = None,
-        status_check: list[int] | None = None,
-    ):
-        return self._fetch_json(
-            path,
-            query=query,
-            data=json.dumps(body, separators=(',', ':')).encode() if body else None,
-            headers=filter_dict({
-                **self.headers,
-                'Content-Type': 'application/json' if body else None,
-                **(headers or {}),
-            }),
-            method=method,
-            status_check=status_check,
-        )
-
-    def paginator(
-        self,
-        /,
-        func: types.MethodType,
-        *args: str,
-        searches: list[dict[str, str | bool | int | float | list]] | None = None,
-        **kwargs: str | bool | None,
-    ) -> collections.abc.Iterator[dict[str, typing.Any]]:
-        """Yield pages from any GithubAPICaller.list_* method
-
-        `searches` is a list of dicts with key/value pairs to filter the results by.
-        The generator will yield matches until all searches are found or result pages are exhausted.
-        If a `searches` dict value is a list, it works like a logical OR for its contained values.
-        """
-        func_name = func.__name__
-        assert func_name.startswith('list_'), f'{func_name} does not return a list'
-        assert hasattr(func, '__self__'), f'{func_name} is not an instance method'
-        assert isinstance(func.__self__, GitHubAPICaller), f'cannot use {func_name} with paginator'
-
-        if searches:
-            requirements = searches.copy()
-        else:
-            requirements = []
-
-        def filter_func(
-            filter_pairs: dict[str, str | bool | int | float | list],
-        ) -> collections.abc.Callable[[dict[str, typing.Any]], bool]:
-            def inner_func(
-                input_dict: dict[str, typing.Any],
-            ) -> bool:
-                if all(
-                    input_dict.get(k) in v if isinstance(v, list) else input_dict.get(k) == v
-                    for k, v in filter_pairs.items()
-                ):
-                    if filter_pairs in requirements:
-                        requirements.remove(filter_pairs)
-                    return True
-                return False
-
-            return inner_func
-
-        for page in itertools.count(1):
-            kwargs['page'] = str(page)
-            results = func(*args, **kwargs)
-            if not results:
-                return
-
-            if searches:
-                for search in searches:
-                    yield from filter(filter_func(search), results)
-                if not requirements:
-                    return
-            else:
-                yield from results
-
-    def paginated_results(
-        self,
-        /,
-        *args,
-        **kwargs,
-    ) -> list[dict[str, typing.Any]]:
-        return list(self.paginator(*args, **kwargs))
 
     # Repositories: https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10
 
@@ -819,7 +729,7 @@ class GitHubAPICaller(BaseAPICaller):
         return self.call(f'/users/{username}')
 
 
-class GitHubWebFetcher(BaseAPICaller):
+class GitHubWebClient(BaseAPIClient):
     _WEB_BASE_URL = 'https://github.com/'
     _NOTE_PREFIX = 'web'
 
@@ -846,8 +756,8 @@ class GitHubWebFetcher(BaseAPICaller):
     def from_api_instance(
         cls,
         /,
-        api: GitHubAPICaller,
-    ) -> GitHubWebFetcher:
+        api: GitHubAPIClient,
+    ) -> GitHubWebClient:
         return cls(
             retries=api.retries,
             timeout=api.timeout,
@@ -855,17 +765,14 @@ class GitHubWebFetcher(BaseAPICaller):
             user_agent=api.user_agent,
         )
 
-    def fetch(self, /, path: str):
-        return self._fetch_json(path, headers=self.headers)
-
     def fetch_repo(self, /, owner: str, repo: str):
-        return self.fetch(f'/{owner}/{repo}')
+        return self.call(f'/{owner}/{repo}')
 
     def fetch_actions_marketplace(self, /, action_slug: str):
-        return self.fetch(f'/marketplace/actions/{action_slug}')
+        return self.call(f'/marketplace/actions/{action_slug}')
 
     def fetch_branch_commits(self, /, owner: str, repo: str, sha: str):
-        return self.fetch(f'{owner}/{repo}/branch_commits/{sha}')
+        return self.call(f'{owner}/{repo}/branch_commits/{sha}')
 
 
 class GitHubPullRequest:
@@ -886,7 +793,7 @@ class GitHubPullRequest:
         self.base = base
         self.head = head
 
-        self.api = GitHubAPICaller(github_token=github_token, verbose=verbose)
+        self.api = GitHubAPIClient(github_token=github_token, verbose=verbose)
 
         self._title: str | None = None
         self._title_unsaved_changes = False
@@ -951,7 +858,7 @@ class GitHubPullRequest:
         **kwargs: typing.Any,
     ) -> GitHubPullRequest:
         pull_number: str = cls._validate_number(number)
-        gh = GitHubAPICaller(**kwargs)
+        gh = GitHubAPIClient(**kwargs)
 
         return cls.from_info(gh.get_pull_request(owner, repo, pull_number), **kwargs)
 
