@@ -314,7 +314,8 @@ class CompositeAction(Workflow):
         if 'using' not in runs:
             raise WorkflowError(f'no using found in runs for composite action for "{self}"')
         if runs['using'] != 'composite':
-            raise WorkflowError(f'"{self}" is not a composite action')
+            # We should just ignore non-composite actions since there's nothing to update
+            runs['steps'] = []
         if 'steps' not in runs:
             raise WorkflowError(f'no steps found in composite action "{self}"')
         if not isinstance(runs['steps'], list):
