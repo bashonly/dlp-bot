@@ -78,6 +78,8 @@ class ActionPin:
 
 type ActionsUpdateResultType = dict[Action, tuple[ActionPin, ActionPin]]
 
+COMPOSITE_ACTION_FILENAMES = ('action.yml', 'action.yaml')
+
 ACTIONLINT_ACTION = Action(owner='rhysd', repo='actionlint', default_branch='main')
 ACTIONLINT_ASSET_TMPL = 'actionlint_{version}_linux_amd64.tar.gz'
 ACTIONLINT_RE = re.compile(r"""(?x)
@@ -112,7 +114,7 @@ def get_tag_from_comment(action: Action, sha: str, workflow_text: str) -> str:
 
 
 def make_bulk_commit_message(
-    workflows: list[Workflow],
+    workflows: list[Workflow | CompositeAction],
     all_updates: ActionsUpdateResultType,
     *,
     prefix: str | None = None,
@@ -129,7 +131,7 @@ def make_bulk_commit_message(
 
 
 def make_bulk_commit_title(
-    workflows: list[Workflow],
+    workflows: list[Workflow | CompositeAction],
     all_updates: ActionsUpdateResultType,
     *,
     prefix: str | None = None,
@@ -169,7 +171,7 @@ def make_action_commit_line(action: Action, old: ActionPin, new: ActionPin, *, p
     return f'{prefix}Bump {action} {old.tag} => {new.tag}'
 
 
-def generate_workflows_report(workflows: list[Workflow]) -> collections.abc.Iterator[str]:
+def generate_workflows_report(workflows: list[Workflow | CompositeAction]) -> collections.abc.Iterator[str]:
     yield 'workflow | updates'
     yield '---------|--------'
     for workflow in sorted(workflows):
@@ -295,6 +297,32 @@ class Workflow:
         self.updated_actions[old.action] = (old, new)
 
 
+class CompositeAction(Workflow):
+    def parse(self) -> dict[typing.Any, typing.Any]:
+        if yaml is None:
+            raise BotError('the pyyaml package (yaml library) is required')
+
+        parsed = yaml.safe_load(self.text)
+
+        if not isinstance(parsed, dict):
+            raise WorkflowError(f'unrecognized composite action file format for "{self}"')
+        if 'runs' not in parsed:
+            raise WorkflowError(f'no runs found in composite action for "{self}"')
+        runs = parsed['runs']
+        if not isinstance(runs, dict):
+            raise WorkflowError(f'unrecognized runs format in "{self}"')
+        if 'using' not in runs:
+            raise WorkflowError(f'no using found in runs for composite action for "{self}"')
+        if runs['using'] != 'composite':
+            raise WorkflowError(f'"{self}" is not a composite action')
+        if 'steps' not in runs:
+            raise WorkflowError(f'no steps found in composite action "{self}"')
+        if not isinstance(runs['steps'], list):
+            raise WorkflowError(f'unrecognized steps format in "{self}"')
+
+        return parsed
+
+
 class ActionsUpdater:
     _COOLDOWN_KEY = 'cooldown'
     _UPDATES_KEY = 'actions'
@@ -316,6 +344,7 @@ class ActionsUpdater:
         self.web = web
         self.repo_owner = repo_owner
         self.repo_name = repo_name
+        self.composite_path = self.git.repo_path
         self.workflows_path = self.git.repo_path / GIT_FORGES[GIT_FORGE]['workflows_directory']
         self._exclude_newer: dt.datetime = exclude_newer or dt.datetime.now(tz=dt.UTC)
 
@@ -432,6 +461,24 @@ class ActionsUpdater:
 
         return actions
 
+    def parse_actions_from_composite(
+        self,
+        /,
+        composite: CompositeAction,
+    ) -> dict[Action, ActionPin]:
+        actions = {}
+
+        steps = composite.parse()['runs']['steps']
+        for step_number, step in enumerate(steps, 1):
+            if not isinstance(step, dict):
+                raise WorkflowError(f'unrecognized step format for "step {step_number}" in "{composite}"')
+
+            if 'uses' in step and self._validate_uses_value(step['uses']):
+                action, current_pin = self.get_action_and_current_pin(step['uses'], composite.text)
+                actions[action] = current_pin
+
+        return actions
+
     def get_tag_and_sha_from_release(
         self,
         /,
@@ -542,19 +589,28 @@ class ActionsUpdater:
         commit_prefix: str | None = None,
         commit_addendum: str | None = None,
         verify: bool = False,
-    ) -> tuple[list[Workflow], ActionsUpdateResultType]:
+    ) -> tuple[list[Workflow | CompositeAction], ActionsUpdateResultType]:
         if commit_type not in (None, 'bulk', 'incremental'):
             raise ValueError(f'invalid commit_type value: {commit_type}')
 
         starting_point = self.git.bot_rev_parse('HEAD')
-        workflows = [
+        workflows: list[Workflow | CompositeAction] = []
+        workflows.extend(
             Workflow(path)
             for path in itertools.chain(self.workflows_path.glob('*.yml'), self.workflows_path.glob('*.yaml'))
-        ]
+        )
+        for composite_filename in COMPOSITE_ACTION_FILENAMES:
+            composite_filepath = self.composite_path / composite_filename
+            if composite_filepath.is_file():
+                workflows.append(CompositeAction(composite_filepath))
+                break
         all_updates = {}
 
         for workflow in workflows:
-            actions = self.parse_actions_from_workflow(workflow)
+            if type(workflow) is CompositeAction:
+                actions = self.parse_actions_from_composite(workflow)
+            else:
+                actions = self.parse_actions_from_workflow(workflow)
             for action, current_pin in actions.items():
                 if action in workflow.updated_actions:
                     continue
@@ -567,6 +623,8 @@ class ActionsUpdater:
                 all_updates[action] = (current_pin, latest_pin)
 
             # temporary actionlint hack
+            if type(workflow) is CompositeAction:
+                continue
             lint_old_pin = self._parse_for_actionlint_pin(workflow)
             if not lint_old_pin:
                 continue
@@ -580,7 +638,7 @@ class ActionsUpdater:
 
         if commit_type == 'incremental':
             for action, (old, new) in all_updates.items():
-                current_workflows = set()
+                current_workflows: set[Workflow | CompositeAction] = set()
                 for workflow in workflows:
                     if action in workflow.needed_updates:
                         # temporary actionlint hack
@@ -591,7 +649,7 @@ class ActionsUpdater:
 
                         workflow.write()
                         # Create a copy of the Workflow for serialization so we don't mutate the OG
-                        current_workflows.add(Workflow(workflow.path))
+                        current_workflows.add(type(workflow)(workflow.path))
                         updated_paths.add(workflow.path)
 
                 update = {action: (old, new)}
@@ -649,7 +707,7 @@ class ActionsUpdater:
     def _make_pull_request_description(
         self,
         /,
-        workflows: list[Workflow],
+        workflows: list[Workflow | CompositeAction],
         all_updates: ActionsUpdateResultType,
         commit_message: str,
     ) -> str:
@@ -666,7 +724,7 @@ class ActionsUpdater:
     def parse_results(
         self,
         /,
-        workflows: list[Workflow],
+        workflows: list[Workflow | CompositeAction],
         all_updates: ActionsUpdateResultType,
         existing_commits: list[Commit],
         *,
@@ -714,7 +772,12 @@ class ActionsUpdater:
         del pin_dict['action']
         return pin_dict
 
-    def serialize_results(self, /, workflows: list[Workflow], updates: ActionsUpdateResultType) -> str:
+    def serialize_results(
+        self,
+        /,
+        workflows: list[Workflow | CompositeAction],
+        updates: ActionsUpdateResultType,
+    ) -> str:
         if yaml is None:
             raise BotError('the pyyaml package (yaml library) is required')
 
@@ -727,9 +790,9 @@ class ActionsUpdater:
         }
 
         serialized_workflows: dict[str, list[str]] = {
-            str(workflow.path.relative_to(self.workflows_path)): [
-                f'{action.owner}/{action.repo}' for action in workflow.updated_actions
-            ]
+            str(
+                workflow.path.relative_to(self.workflows_path if type(workflow) is Workflow else self.composite_path)
+            ): [f'{action.owner}/{action.repo}' for action in workflow.updated_actions]
             for workflow in workflows
             if workflow.updated_actions
         }
@@ -743,16 +806,20 @@ class ActionsUpdater:
             sort_keys=False,
         )
 
-    def deserialize_results(self, /, text: str) -> tuple[list[Workflow], ActionsUpdateResultType]:
+    def deserialize_results(self, /, text: str) -> tuple[list[Workflow | CompositeAction], ActionsUpdateResultType]:
         if yaml is None:
             raise BotError('the pyyaml package (yaml library) is required')
 
         parsed_yaml = yaml.safe_load(text) or {}
 
-        workflows: list[Workflow] = []
+        workflows: list[Workflow | CompositeAction] = []
         serialized_workflows: dict[str, list[str]] = parsed_yaml.get(self._WORKFLOWS_KEY, {})
         for workflow_path, updated_actions in serialized_workflows.items():
-            workflow = Workflow(self.workflows_path / workflow_path)
+            workflow: Workflow | CompositeAction
+            if workflow_path in COMPOSITE_ACTION_FILENAMES:
+                workflow = CompositeAction(self.composite_path / workflow_path)
+            else:
+                workflow = Workflow(self.workflows_path / workflow_path)
             for action_name in updated_actions:
                 owner, repo = parse_owner_and_repo(action_name)
                 if (owner, repo) in self._actions_cache:
@@ -784,8 +851,8 @@ class ActionsUpdater:
         self,
         /,
         commits: list[Commit],
-    ) -> tuple[list[Workflow], ActionsUpdateResultType]:
-        all_workflows: list[Workflow] = []
+    ) -> tuple[list[Workflow | CompositeAction], ActionsUpdateResultType]:
+        all_workflows: list[Workflow | CompositeAction] = []
         previous_updates: ActionsUpdateResultType = {}
         oldest: dict[Action, ActionPin] = {}
         newest: dict[Action, ActionPin] = {}
@@ -818,8 +885,8 @@ class ActionsUpdater:
 
     @staticmethod
     def reconcile_workflows(
-        previous_workflows: list[Workflow],
-        new_workflows: list[Workflow],
+        previous_workflows: list[Workflow | CompositeAction],
+        new_workflows: list[Workflow | CompositeAction],
     ):
         """Mutates new_workflows to include previous_workflows"""
         for workflow in previous_workflows:

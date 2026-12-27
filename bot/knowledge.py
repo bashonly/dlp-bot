@@ -62,6 +62,15 @@ SERVICED_REPOS: dict[str, dict[str, typing.Any]] = {
         'commit_addendum': None,
         'services': ['actions', 'dependencies'],
     },
+    'sanitize-comment': {
+        'forge': 'github',
+        'owner': 'yt-dlp',
+        'repo': 'sanitize-comment',
+        'default_branch': 'main',
+        'commit_prefix': None,
+        'commit_addendum': None,
+        'services': ['actions'],
+    },
     'manylinux-shared': {
         'forge': 'github',
         'owner': 'yt-dlp',
